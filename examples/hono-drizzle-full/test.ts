@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { Database } from 'bun:sqlite'
-import { createApp } from './app'
+import { createApp } from './src/app'
 
 const sqlite = new Database(':memory:')
 const db = drizzle(sqlite)

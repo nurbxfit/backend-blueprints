@@ -1,8 +1,8 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-
-import { db } from './db'
 import { ContentfulStatusCode } from 'hono/utils/http-status'
+
+import type { db } from '../db'
 
 export type AppEnv = {
   Variables: {
@@ -67,11 +67,6 @@ export type RouteContractSpec<
   handler: RouteHandler<TContext, TSchema>
 }
 
-/**
- * Input type for the defineRouteContract factory.
- * Allows the factory to infer TSchema from the literal object
- * without requiring explicit generic binding at call sites.
- */
 export type RouteContractSpecInput<
   TSchema extends TSchemaDefinition,
   TContext,
@@ -82,29 +77,17 @@ export type RouteContractSpecInput<
   }
 }
 
-/**
- * Factory that produces a fully-typed RouteContractSpec.
- * Mirrors multi-tenant-bun's defineRouteContract pattern.
- */
 export const defineRouteContract = <
-    TConfig extends { Context?: unknown } = { Context: unknown },
+  TConfig extends { Context?: unknown } = { Context: unknown },
   TSchema extends TSchemaDefinition = TSchemaDefinition,
 >(
   spec: RouteContractSpecInput<TSchema, TConfig['Context']>,
 ): RouteContractSpec<TSchema, TConfig['Context']> => spec
 
-/**
- * Hono-specific factory that pre-binds AppCtx.
- * Call sites never need to repeat the context type.
- */
 export const defineHonoRouteContract = <TSchema extends TSchemaDefinition>(
   spec: RouteContractSpecInput<TSchema, AppCtx>,
-) => defineRouteContract<{Context:AppCtx}, TSchema>(spec)
+) => defineRouteContract<{ Context: AppCtx }, TSchema>(spec)
 
-/**
- * Register a single RouteContractSpec on a Hono router.
- * Handles request validation, hooks, handler execution, and response validation.
- */
 export const registerHonoRoute = (
   app: Hono,
   spec: RouteContractSpec<any, AppCtx>,
@@ -191,7 +174,6 @@ export const registerHonoRoute = (
   })
 }
 
-/** Register multiple RouteContractSpecs at once. */
 export const registerHonoRoutes = (
   app: Hono,
   specs: RouteContractSpec<any, AppCtx>[],

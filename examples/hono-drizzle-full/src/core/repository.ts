@@ -1,7 +1,6 @@
 import { eq, and, sql } from 'drizzle-orm'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { db as Database } from './db'
-import { tenants, tenantMemberships } from './schema'
+import { db as Database } from '../db'
 
 export interface FindOptions {
   filters?: Record<string, any>
@@ -90,51 +89,5 @@ export abstract class DrizzleRepository<T> implements IRepository<T> {
     if (!existing) return null
     await this.db.delete(this.tableSchema).where(eq((this.tableSchema as any).id, id))
     return existing
-  }
-}
-
-export class TenantRepository extends DrizzleRepository<{
-  id: string; name: string; slug: string; status: string;
-  created_at: Date; updated_at: Date;
-}> {
-  constructor(db: typeof Database) {
-    super(db, tenants)
-  }
-
-  async findBySlug(slug: string) {
-    const [result] = await this.db
-      .select()
-      .from(tenants)
-      .where(eq(tenants.slug, slug))
-      .limit(1)
-    return result ?? null
-  }
-
-  async getActiveTenants() {
-    return this.find({
-      filters: { status: { $eq: 'active' } },
-      sort: [{ field: 'created_at', order: 'desc' }],
-    })
-  }
-}
-
-export class MembershipRepository extends DrizzleRepository<{
-  id: string; tenantId: string; userId: string; roleId: string;
-  created_at: Date;
-}> {
-  constructor(db: typeof Database) {
-    super(db, tenantMemberships)
-  }
-
-  async findByUserAndTenant(userId: string, tenantId: string) {
-    const [result] = await this.db
-      .select()
-      .from(tenantMemberships)
-      .where(and(
-        eq(tenantMemberships.userId, userId),
-        eq(tenantMemberships.tenantId, tenantId),
-      ))
-      .limit(1)
-    return result ?? null
   }
 }

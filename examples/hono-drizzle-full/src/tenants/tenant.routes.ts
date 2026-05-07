@@ -1,68 +1,21 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
-import { tenants } from './schema'
-import { TenantRepository } from './repository'
-import { defineHonoRouteContract, registerHonoRoutes } from './types'
+import { defineHonoRouteContract, registerHonoRoutes } from '../core/types'
+import { TenantRepository } from './tenant.repository'
+import {
+  FindOptionsSchema,
+  TenantRowSchema,
+  TenantInsertSchema,
+  TenantUpdateSchema,
+  PaginatedResponseSchema,
+  ErrorSchema,
+} from './tenant.schema'
 
-const FindOptionsSchema = z.object({
-  filters: z.preprocess(
-    (v) => {
-      if (typeof v === 'string') {
-        try { return JSON.parse(v) } catch { return undefined }
-      }
-      return v
-    },
-    z.record(z.string(), z.unknown()).optional()
-  ),
-  sort: z.preprocess(
-    (v) => {
-      if (typeof v === 'string') {
-        try { return JSON.parse(v) } catch { return undefined }
-      }
-      return v
-    },
-    z.array(z.object({
-      field: z.string(),
-      order: z.enum(['asc', 'desc']),
-    })).optional()
-  ),
-  page: z.coerce.number().int().positive().optional().default(1),
-  pageSize: z.coerce.number().int().positive().max(100).optional().default(20),
-})
-
-const TenantRowSchema = createSelectSchema(tenants)
-const TenantInsertSchema = createInsertSchema(tenants).omit({
-  id: true,
-  created_at: true,
-  updated_at: true,
-})
-const TenantUpdateSchema = TenantInsertSchema.partial()
-const PaginatedResponseSchema = <T extends z.ZodType>(rowSchema: T) =>
-  z.object({ data: z.array(rowSchema), total: z.number() })
-
-const ErrorSchema = z.object({ error: z.string() })
-
-const ListTenantsSchema = {
-  query: FindOptionsSchema,
-}
-
-const CreateTenantSchema = {
-  body: TenantInsertSchema,
-}
-
-const GetTenantSchema = {
-  params: z.object({ id: z.string() }),
-}
-
-const UpdateTenantSchema = {
-  params: z.object({ id: z.string() }),
-  body: TenantUpdateSchema,
-}
-
-const DeleteTenantSchema = {
-  params: z.object({ id: z.string() }),
-}
+const ListTenantsSchema = { query: FindOptionsSchema }
+const CreateTenantSchema = { body: TenantInsertSchema }
+const GetTenantSchema = { params: z.object({ id: z.string() }) }
+const UpdateTenantSchema = { params: z.object({ id: z.string() }), body: TenantUpdateSchema }
+const DeleteTenantSchema = { params: z.object({ id: z.string() }) }
 
 const ListTenantsRoute = defineHonoRouteContract({
   method: 'get',
@@ -74,7 +27,7 @@ const ListTenantsRoute = defineHonoRouteContract({
   handler: async ({ ctx, data }) => {
     const dbConn = ctx.get('db')
     const repo = new TenantRepository(dbConn)
-    const query = data.query 
+    const query = data.query
     const { page, pageSize, ...restQuery } = query
     const result = await repo.find({
       ...restQuery,

@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { db } from './db'
-import { createTenantRoutes } from './routes'
+import { createTenantRoutes } from './tenants/tenant.routes'
 
 export function createApp(dbInstance: typeof db) {
   const app = new Hono<{
