@@ -33,11 +33,19 @@ export type TInferredRequestShape<TSchema extends TSchemaDefinition> = {
     : undefined
 }
 
+export type THandlerOptions<
+  TSchema extends TSchemaDefinition,
+  TContext = unknown,
+> = {
+  ctx: TContext
+  data: TInferredRequestShape<TSchema>
+}
+
 export type RouteHandler<
   TContext = unknown,
   TSchema extends TSchemaDefinition = TSchemaDefinition,
 > = (
-  input: { ctx: TContext; data: TInferredRequestShape<TSchema> }
+  input: THandlerOptions<TSchema, TContext>,
 ) => Promise<{ status: number; body: unknown }>
 
 export type RouteContractSpec<
@@ -56,4 +64,136 @@ export type RouteContractSpec<
     after?: (body: unknown) => unknown | Promise<unknown>
   }
   handler: RouteHandler<TContext, TSchema>
+}
+
+/**
+ * Input type for the defineRouteContract factory.
+ * Allows the factory to infer TSchema from the literal object
+ * without requiring explicit generic binding at call sites.
+ */
+export type RouteContractSpecInput<
+  TSchema extends TSchemaDefinition,
+  TContext,
+> = Omit<RouteContractSpec<TSchema, TContext>, 'validations'> & {
+  validations?: {
+    request?: TSchema
+    response?: Record<number, z.ZodType>
+  }
+}
+
+/**
+ * Factory that produces a fully-typed RouteContractSpec.
+ * Mirrors multi-tenant-bun's defineRouteContract pattern.
+ */
+export const defineRouteContract = <
+  TContext = unknown,
+  TSchema extends TSchemaDefinition = TSchemaDefinition,
+>(
+  spec: RouteContractSpecInput<TSchema, TContext>,
+): RouteContractSpec<TSchema, TContext> => spec
+
+/**
+ * Hono-specific factory that pre-binds AppCtx.
+ * Call sites never need to repeat the context type.
+ */
+export const defineHonoRouteContract = <TSchema extends TSchemaDefinition>(
+  spec: RouteContractSpecInput<TSchema, AppCtx>,
+) => defineRouteContract<AppCtx, TSchema>(spec)
+
+/**
+ * Register a single RouteContractSpec on a Hono router.
+ * Handles request validation, hooks, handler execution, and response validation.
+ */
+export const registerHonoRoute = (
+  app: ReturnType<typeof import('hono').Hono>,
+  spec: RouteContractSpec<any, AppCtx>,
+) => {
+  const router = app
+  router[spec.method](spec.path, async (c) => {
+    let validated: TInferredRequestShape<any> = {
+      params: undefined,
+      query: undefined,
+      body: undefined,
+      headers: undefined,
+    }
+
+    try {
+      let rawBody: unknown = undefined
+      if (spec.validations?.request?.body) {
+        try { rawBody = await c.req.json() }
+        catch { return c.json({ error: 'Invalid JSON body' }, 400) }
+      }
+
+      const results = {
+        params: spec.validations?.request?.params
+          ? spec.validations.request.params.safeParse(c.req.param())
+          : undefined,
+        query: spec.validations?.request?.query
+          ? spec.validations.request.query.safeParse(c.req.query())
+          : undefined,
+        body: spec.validations?.request?.body
+          ? spec.validations.request.body.safeParse(rawBody)
+          : undefined,
+        headers: spec.validations?.request?.headers
+          ? spec.validations.request.headers.safeParse(c.req.header())
+          : undefined,
+      }
+
+      const errors: Record<string, z.ZodError['issues']> = {}
+      for (const [key, result] of Object.entries(results)) {
+        if (result && !result.success) errors[key] = result.error.issues
+      }
+      if (Object.keys(errors).length > 0) {
+        return c.json({ error: 'Request validation failed', details: errors }, 400)
+      }
+
+      validated = {
+        params: results?.params?.data,
+        query: results?.query?.data,
+        body: results?.body?.data,
+        headers: results?.headers?.data,
+      }
+    } catch {
+      return c.json({ error: 'Internal server error' }, 500)
+    }
+
+    if (spec.hooks?.before) {
+      try { validated = await spec.hooks.before(validated) }
+      catch { return c.json({ error: 'Internal server error' }, 500) }
+    }
+
+    let response: { status: number; body: unknown }
+    try {
+      response = await spec.handler({ ctx: c, data: validated })
+    } catch (e: any) {
+      console.error('Handler error:', e.message)
+      return c.json({ error: 'Internal server error' }, 500)
+    }
+
+    if (spec.hooks?.after) {
+      try { response.body = await spec.hooks.after(response.body) }
+      catch { return c.json({ error: 'Internal server error' }, 500) }
+    }
+
+    if (spec.validations?.response) {
+      const schema = spec.validations.response[response.status]
+      if (!schema) return c.json({ error: 'Internal server error' }, 500)
+      const result = schema.safeParse(response.body)
+      if (!result.success) {
+        console.error('Response validation failed:', result.error.issues)
+        return c.json({ error: 'Internal server error' }, 500)
+      }
+      return c.json(result.data, response.status)
+    }
+
+    return c.json(response.body, response.status)
+  })
+}
+
+/** Register multiple RouteContractSpecs at once. */
+export const registerHonoRoutes = (
+  app: ReturnType<typeof import('hono').Hono>,
+  specs: RouteContractSpec<any, AppCtx>[],
+) => {
+  specs.forEach((spec) => registerHonoRoute(app, spec))
 }

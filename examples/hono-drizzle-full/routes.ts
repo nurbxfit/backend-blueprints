@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { tenants } from './schema'
 import { TenantRepository } from './repository'
-import type { AppCtx, RouteContractSpec, TSchemaDefinition } from './types'
+import type { TSchemaDefinition } from './types'
+import { defineHonoRouteContract, registerHonoRoutes } from './types'
 
 const FindOptionsSchema = z.object({
   filters: z.preprocess(
@@ -64,142 +65,99 @@ const DeleteTenantSchema: TSchemaDefinition = {
   params: z.object({ id: z.string() }),
 }
 
+const ListTenantsRoute = defineHonoRouteContract({
+  method: 'get',
+  path: '/',
+  validations: {
+    request: ListTenantsSchema,
+    response: { 200: PaginatedResponseSchema(TenantRowSchema) },
+  },
+  handler: async ({ ctx, data }) => {
+    const dbConn = ctx.get('db')
+    const repo = new TenantRepository(dbConn)
+    const { page, pageSize, ...restQuery } = data.query ?? {}
+    const result = await repo.find({
+      ...restQuery,
+      pagination: page ? { page, pageSize } : undefined,
+    })
+    return { status: 200, body: result }
+  },
+})
+
+const CreateTenantRoute = defineHonoRouteContract({
+  method: 'post',
+  path: '/',
+  validations: {
+    request: CreateTenantSchema,
+    response: { 201: TenantRowSchema },
+  },
+  handler: async ({ ctx, data }) => {
+    const dbConn = ctx.get('db')
+    const repo = new TenantRepository(dbConn)
+    const tenant = await repo.create({ ...data.body, id: crypto.randomUUID() })
+    return { status: 201, body: tenant }
+  },
+})
+
+const GetTenantRoute = defineHonoRouteContract({
+  method: 'get',
+  path: '/:id',
+  validations: {
+    request: GetTenantSchema,
+    response: { 200: TenantRowSchema, 404: ErrorSchema },
+  },
+  handler: async ({ ctx, data }) => {
+    const dbConn = ctx.get('db')
+    const repo = new TenantRepository(dbConn)
+    const tenant = await repo.findOne(data.params.id)
+    if (!tenant) return { status: 404, body: { error: 'Not found' } }
+    return { status: 200, body: tenant }
+  },
+})
+
+const UpdateTenantRoute = defineHonoRouteContract({
+  method: 'put',
+  path: '/:id',
+  validations: {
+    request: UpdateTenantSchema,
+    response: { 200: TenantRowSchema, 404: ErrorSchema },
+  },
+  handler: async ({ ctx, data }) => {
+    const dbConn = ctx.get('db')
+    const repo = new TenantRepository(dbConn)
+    const tenant = await repo.update(data.params.id, data.body)
+    if (!tenant) return { status: 404, body: { error: 'Not found' } }
+    return { status: 200, body: tenant }
+  },
+})
+
+const DeleteTenantRoute = defineHonoRouteContract({
+  method: 'delete',
+  path: '/:id',
+  validations: {
+    request: DeleteTenantSchema,
+    response: { 200: TenantRowSchema, 404: ErrorSchema },
+  },
+  handler: async ({ ctx, data }) => {
+    const dbConn = ctx.get('db')
+    const repo = new TenantRepository(dbConn)
+    const tenant = await repo.delete(data.params.id)
+    if (!tenant) return { status: 404, body: { error: 'Not found' } }
+    return { status: 200, body: tenant }
+  },
+})
+
 const contracts = [
-  {
-    method: 'get' as const,
-    path: '/',
-    validations: {
-      request: ListTenantsSchema,
-      response: { 200: PaginatedResponseSchema(TenantRowSchema) },
-    },
-    handler: async ({ ctx, data }) => {
-      const dbConn = ctx.get('db')
-      const repo = new TenantRepository(dbConn)
-      const { page, pageSize, ...restQuery } = data.query ?? {}
-      const result = await repo.find({
-        ...restQuery,
-        pagination: page ? { page, pageSize } : undefined,
-      })
-      return { status: 200, body: result }
-    },
-  } satisfies RouteContractSpec<typeof ListTenantsSchema, AppCtx>,
-  {
-    method: 'post' as const,
-    path: '/',
-    validations: {
-      request: CreateTenantSchema,
-      response: { 201: TenantRowSchema },
-    },
-    handler: async ({ ctx, data }) => {
-      const dbConn = ctx.get('db')
-      const repo = new TenantRepository(dbConn)
-      const tenant = await repo.create({ ...data.body, id: crypto.randomUUID() })
-      return { status: 201, body: tenant }
-    },
-  } satisfies RouteContractSpec<typeof CreateTenantSchema, AppCtx>,
-  {
-    method: 'get' as const,
-    path: '/:id',
-    validations: {
-      request: GetTenantSchema,
-      response: { 200: TenantRowSchema, 404: ErrorSchema },
-    },
-    handler: async ({ ctx, data }) => {
-      const dbConn = ctx.get('db')
-      const repo = new TenantRepository(dbConn)
-      const tenant = await repo.findOne(data.params.id)
-      if (!tenant) return { status: 404, body: { error: 'Not found' } }
-      return { status: 200, body: tenant }
-    },
-  } satisfies RouteContractSpec<typeof GetTenantSchema, AppCtx>,
-  {
-    method: 'put' as const,
-    path: '/:id',
-    validations: {
-      request: UpdateTenantSchema,
-      response: { 200: TenantRowSchema, 404: ErrorSchema },
-    },
-    handler: async ({ ctx, data }) => {
-      const dbConn = ctx.get('db')
-      const repo = new TenantRepository(dbConn)
-      const tenant = await repo.update(data.params.id, data.body)
-      if (!tenant) return { status: 404, body: { error: 'Not found' } }
-      return { status: 200, body: tenant }
-    },
-  } satisfies RouteContractSpec<typeof UpdateTenantSchema, AppCtx>,
-  {
-    method: 'delete' as const,
-    path: '/:id',
-    validations: {
-      request: DeleteTenantSchema,
-      response: { 200: TenantRowSchema, 404: ErrorSchema },
-    },
-    handler: async ({ ctx, data }) => {
-      const dbConn = ctx.get('db')
-      const repo = new TenantRepository(dbConn)
-      const tenant = await repo.delete(data.params.id)
-      if (!tenant) return { status: 404, body: { error: 'Not found' } }
-      return { status: 200, body: tenant }
-    },
-  } satisfies RouteContractSpec<typeof DeleteTenantSchema, AppCtx>,
+  ListTenantsRoute,
+  CreateTenantRoute,
+  GetTenantRoute,
+  UpdateTenantRoute,
+  DeleteTenantRoute,
 ]
 
 export function createTenantRoutes(app: Hono) {
   const router = new Hono()
-
-  for (const spec of contracts) {
-    router[spec.method](spec.path, async (c) => {
-      let validated: any = {}
-      try {
-        if (spec.validations?.request?.params) {
-          const r = spec.validations.request.params.safeParse(c.req.param())
-          if (!r.success) return c.json({ error: 'Validation failed', details: r.error.issues }, 400)
-          validated.params = r.data
-        }
-        if (spec.validations?.request?.query) {
-          const r = spec.validations.request.query.safeParse(c.req.query())
-          if (!r.success) return c.json({ error: 'Validation failed', details: r.error.issues }, 400)
-          validated.query = r.data
-        }
-        if (spec.validations?.request?.body) {
-          let rawBody: unknown
-          try { rawBody = await c.req.json() }
-          catch { return c.json({ error: 'Invalid JSON' }, 400) }
-          const r = spec.validations.request.body.safeParse(rawBody)
-          if (!r.success) return c.json({ error: 'Validation failed', details: r.error.issues }, 400)
-          validated.body = r.data
-        }
-      } catch {
-        return c.json({ error: 'Internal server error' }, 500)
-      }
-
-      if (spec.hooks?.before) validated = await spec.hooks.before(validated)
-
-      let response: { status: number; body: unknown }
-      try {
-        response = await spec.handler({ ctx: c, data: validated })
-      } catch (e: any) {
-        console.error('Handler error:', e.message)
-        return c.json({ error: 'Internal server error' }, 500)
-      }
-
-      if (spec.hooks?.after) response.body = await spec.hooks.after(response.body)
-
-      if (spec.validations?.response) {
-        const schema = spec.validations.response[response.status]
-        if (!schema) return c.json({ error: 'Internal server error' }, 500)
-        const result = schema.safeParse(response.body)
-        if (!result.success) {
-          console.error('Response validation failed:', result.error.issues)
-          return c.json({ error: 'Internal server error' }, 500)
-        }
-        return c.json(result.data, response.status)
-      }
-
-      return c.json(response.body, response.status)
-    })
-  }
-
+  registerHonoRoutes(router, contracts)
   app.route('/tenants', router)
   return app
 }
