@@ -75,7 +75,8 @@ const ListTenantsRoute = defineHonoRouteContract({
   handler: async ({ ctx, data }) => {
     const dbConn = ctx.get('db')
     const repo = new TenantRepository(dbConn)
-    const { page, pageSize, ...restQuery } = data.query ?? {}
+    const query = data.query ?? {}
+    const { page, pageSize, ...restQuery } = query
     const result = await repo.find({
       ...restQuery,
       pagination: page ? { page, pageSize } : undefined,
@@ -109,7 +110,7 @@ const GetTenantRoute = defineHonoRouteContract({
   handler: async ({ ctx, data }) => {
     const dbConn = ctx.get('db')
     const repo = new TenantRepository(dbConn)
-    const tenant = await repo.findOne(data.params.id)
+    const tenant = await repo.findOne(data.params?.id)
     if (!tenant) return { status: 404, body: { error: 'Not found' } }
     return { status: 200, body: tenant }
   },
@@ -125,7 +126,7 @@ const UpdateTenantRoute = defineHonoRouteContract({
   handler: async ({ ctx, data }) => {
     const dbConn = ctx.get('db')
     const repo = new TenantRepository(dbConn)
-    const tenant = await repo.update(data.params.id, data.body)
+    const tenant = await repo.update(data.params?.id, data.body)
     if (!tenant) return { status: 404, body: { error: 'Not found' } }
     return { status: 200, body: tenant }
   },
@@ -141,7 +142,7 @@ const DeleteTenantRoute = defineHonoRouteContract({
   handler: async ({ ctx, data }) => {
     const dbConn = ctx.get('db')
     const repo = new TenantRepository(dbConn)
-    const tenant = await repo.delete(data.params.id)
+    const tenant = await repo.delete(data.params?.id)
     if (!tenant) return { status: 404, body: { error: 'Not found' } }
     return { status: 200, body: tenant }
   },
