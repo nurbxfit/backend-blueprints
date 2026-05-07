@@ -1,0 +1,12 @@
+{
+  "name": "backend-blueprints",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Production-grade architectural patterns for building type-safe, framework-agnostic backend APIs",
+  "bin": {
+    "create-resource": "./tools/create-resource.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}
