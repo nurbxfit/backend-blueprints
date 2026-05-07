@@ -112,6 +112,10 @@ const MySchema = { query: FindOptionsSchema }
 
 See the [Schema & Factory skill](skills/schema-factory-pattern/SKILL.md) for the full explanation.
 
+## Using with AI Agents
+
+See [PROMPTS.md](PROMPTS.md) for ready-to-use prompts and tips for generating code with this project's patterns.
+
 ## License
 
 MIT
