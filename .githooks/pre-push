@@ -1,0 +1,19 @@
+#!/bin/bash
+# Guardrail: Prevent accidental pushes to protected branches
+# Install: git config core.hooksPath .githooks
+# To override: git config --unset core.hooksPath
+
+protected_branches="master main"
+
+while read local_ref local_sha remote_ref remote_sha; do
+  remote_branch=$(echo "$remote_ref" | sed 's|refs/heads/||')
+  if echo "$protected_branches" | grep -qw "$remote_branch"; then
+    echo "⚠ Blocked: Pushing to protected branch '$remote_branch'"
+    echo ""
+    echo "Protected branches cannot be pushed to directly."
+    echo "To override, run: git config --unset core.hooksPath"
+    exit 1
+  fi
+done
+
+exit 0

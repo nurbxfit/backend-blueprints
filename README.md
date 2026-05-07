@@ -120,10 +120,12 @@ backend-blueprints/
 │   └── schema-factory-pattern/  # Convention-driven CRUD + Route Contracts
 ├── tools/
 │   └── create-resource.ts       # CLI scaffolding tool
-├── examples/
-│   ├── hono-drizzle-full/       # Hono + Drizzle + SQLite (25 passing tests)
-│   └── express-drizzle-full/    # Express + Drizzle + SQLite (25 passing tests)
-└── src/                         # Reference implementation source
+├── .githooks/
+│   └── pre-push                 # Protected branch guardrail
+├── AGENTS.md                    # Behavioral rules for AI agents
+└── examples/
+    ├── hono-drizzle-full/       # Hono + Drizzle + SQLite (25 passing tests)
+    └── express-drizzle-full/    # Express + Drizzle + SQLite (25 passing tests)
 ```
 
 Each example follows the domain-driven structure:
@@ -204,6 +206,26 @@ const MySchema = { query: FindOptionsSchema }
 ```
 
 See the [Schema & Factory skill](skills/schema-factory-pattern/SKILL.md) for the full explanation.
+
+## Safety & Guardrails
+
+This project ships with guardrails to protect against accidental destructive git operations:
+
+### Pre-push Hook
+
+Blocks pushes to `master`/`main` branches. Activate by running:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+### Agent Behavior Rules
+
+[`AGENTS.md`](AGENTS.md) defines behavioral constraints for AI agents working on this project:
+- No force pushes to protected branches
+- No bypassing git hooks
+- No destructive commands without confirmation
+- Minimal-impact bug fixes (no "fix + refactor")
 
 ## License
 
