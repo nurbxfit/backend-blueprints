@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { tenants } from './schema'
 import { TenantRepository } from './repository'
-import type { TSchemaDefinition } from './types'
 import { defineHonoRouteContract, registerHonoRoutes } from './types'
 
 const FindOptionsSchema = z.object({
@@ -44,24 +43,24 @@ const PaginatedResponseSchema = <T extends z.ZodType>(rowSchema: T) =>
 
 const ErrorSchema = z.object({ error: z.string() })
 
-const ListTenantsSchema: TSchemaDefinition = {
+const ListTenantsSchema = {
   query: FindOptionsSchema,
 }
 
-const CreateTenantSchema: TSchemaDefinition = {
+const CreateTenantSchema = {
   body: TenantInsertSchema,
 }
 
-const GetTenantSchema: TSchemaDefinition = {
+const GetTenantSchema = {
   params: z.object({ id: z.string() }),
 }
 
-const UpdateTenantSchema: TSchemaDefinition = {
+const UpdateTenantSchema = {
   params: z.object({ id: z.string() }),
   body: TenantUpdateSchema,
 }
 
-const DeleteTenantSchema: TSchemaDefinition = {
+const DeleteTenantSchema = {
   params: z.object({ id: z.string() }),
 }
 
@@ -75,7 +74,7 @@ const ListTenantsRoute = defineHonoRouteContract({
   handler: async ({ ctx, data }) => {
     const dbConn = ctx.get('db')
     const repo = new TenantRepository(dbConn)
-    const query = data.query ?? {}
+    const query = data.query 
     const { page, pageSize, ...restQuery } = query
     const result = await repo.find({
       ...restQuery,

@@ -1,7 +1,8 @@
-import type { Context } from 'hono'
+import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 
 import { db } from './db'
+import { ContentfulStatusCode } from 'hono/utils/http-status'
 
 export type AppEnv = {
   Variables: {
@@ -56,7 +57,7 @@ export type RouteContractSpec<
   path: string
   summary?: string
   validations?: {
-    request?: TSchemaDefinition
+    request?: TSchema
     response?: Record<number, z.ZodType>
   }
   hooks?: {
@@ -86,11 +87,11 @@ export type RouteContractSpecInput<
  * Mirrors multi-tenant-bun's defineRouteContract pattern.
  */
 export const defineRouteContract = <
-  TContext = unknown,
+    TConfig extends { Context?: unknown } = { Context: unknown },
   TSchema extends TSchemaDefinition = TSchemaDefinition,
 >(
-  spec: RouteContractSpecInput<TSchema, TContext>,
-): RouteContractSpec<TSchema, TContext> => spec
+  spec: RouteContractSpecInput<TSchema, TConfig['Context']>,
+): RouteContractSpec<TSchema, TConfig['Context']> => spec
 
 /**
  * Hono-specific factory that pre-binds AppCtx.
@@ -98,18 +99,18 @@ export const defineRouteContract = <
  */
 export const defineHonoRouteContract = <TSchema extends TSchemaDefinition>(
   spec: RouteContractSpecInput<TSchema, AppCtx>,
-) => defineRouteContract<AppCtx, TSchema>(spec)
+) => defineRouteContract<{Context:AppCtx}, TSchema>(spec)
 
 /**
  * Register a single RouteContractSpec on a Hono router.
  * Handles request validation, hooks, handler execution, and response validation.
  */
 export const registerHonoRoute = (
-  app: ReturnType<typeof import('hono').Hono>,
+  app: Hono,
   spec: RouteContractSpec<any, AppCtx>,
 ) => {
   const router = app
-  router[spec.method](spec.path, async (c) => {
+  router[spec.method](spec.path, async (c: AppCtx) => {
     let validated: TInferredRequestShape<any> = {
       params: undefined,
       query: undefined,
@@ -183,16 +184,16 @@ export const registerHonoRoute = (
         console.error('Response validation failed:', result.error.issues)
         return c.json({ error: 'Internal server error' }, 500)
       }
-      return c.json(result.data, response.status)
+      return c.json(result.data, response.status as ContentfulStatusCode)
     }
 
-    return c.json(response.body, response.status)
+    return c.json(response.body, response.status as ContentfulStatusCode)
   })
 }
 
 /** Register multiple RouteContractSpecs at once. */
 export const registerHonoRoutes = (
-  app: ReturnType<typeof import('hono').Hono>,
+  app: Hono,
   specs: RouteContractSpec<any, AppCtx>[],
 ) => {
   specs.forEach((spec) => registerHonoRoute(app, spec))
