@@ -1,6 +1,6 @@
 import { eq, and, sql } from 'drizzle-orm'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { db } from './db'
+import { db as Database } from './db'
 import { tenants, tenantMemberships } from './schema'
 
 export interface FindOptions {
@@ -19,7 +19,7 @@ export interface IRepository<T> {
 
 export abstract class DrizzleRepository<T> implements IRepository<T> {
   constructor(
-    protected db: typeof db,
+    protected db: typeof Database,
     protected tableSchema: SQLiteTable,
   ) {}
 
@@ -97,7 +97,7 @@ export class TenantRepository extends DrizzleRepository<{
   id: string; name: string; slug: string; status: string;
   created_at: Date; updated_at: Date;
 }> {
-  constructor(db: typeof db) {
+  constructor(db: typeof Database) {
     super(db, tenants)
   }
 
@@ -122,7 +122,7 @@ export class MembershipRepository extends DrizzleRepository<{
   id: string; tenantId: string; userId: string; roleId: string;
   created_at: Date;
 }> {
-  constructor(db: typeof db) {
+  constructor(db: typeof Database) {
     super(db, tenantMemberships)
   }
 
