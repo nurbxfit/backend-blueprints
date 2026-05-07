@@ -1,11 +1,33 @@
 {
   "name": "backend-blueprints",
   "version": "0.1.0",
-  "private": true,
-  "description": "Production-grade architectural patterns for building type-safe, framework-agnostic backend APIs",
+  "description": "Production-grade architectural patterns for building type-safe, framework-agnostic backend APIs. AI agent skills for OpenCode and Claude.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://gitea.nurbxfit.com/personal/backend-blueprints.git"
+  },
+  "keywords": [
+    "opencode",
+    "agent-skills",
+    "backend",
+    "typescript",
+    "repository-pattern",
+    "api-pattern",
+    "schema-factory",
+    "drizzle",
+    "hono",
+    "express"
+  ],
   "bin": {
     "create-resource": "./tools/create-resource.ts"
   },
+  "files": [
+    "skills/",
+    "tools/",
+    "README.md",
+    "PROMPTS.md"
+  ],
   "devDependencies": {
     "@types/node": "^22.0.0"
   }
