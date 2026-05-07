@@ -1,5 +1,6 @@
 import { eq, and, sql } from 'drizzle-orm'
-import type { Database } from 'bun:sqlite'
+import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
+import { db } from './db'
 import { tenants, tenantMemberships } from './schema'
 
 export interface FindOptions {
@@ -18,28 +19,28 @@ export interface IRepository<T> {
 
 export abstract class DrizzleRepository<T> implements IRepository<T> {
   constructor(
-    protected db: Database,
-    protected table: any,
+    protected db: typeof db,
+    protected tableSchema: SQLiteTable,
   ) {}
 
   async find(options: FindOptions): Promise<{ data: T[]; total: number }> {
-    let query = this.db.select().from(this.table)
+    let query = this.db.select().from(this.tableSchema)
 
     if (options.filters) {
       const { $and, $or, ...fieldFilters } = options.filters
       for (const [field, value] of Object.entries(fieldFilters)) {
         if (typeof value === 'object' && value !== null) {
           const { $eq } = value as Record<string, any>
-          if ($eq !== undefined) query = query.where(eq((this.table as any)[field], $eq)) as any
+          if ($eq !== undefined) query = query.where(eq((this.tableSchema as any)[field], $eq)) as any
         } else {
-          query = query.where(eq((this.table as any)[field], value)) as any
+          query = query.where(eq((this.tableSchema as any)[field], value)) as any
         }
       }
     }
 
     if (options.sort?.length) {
       const orderFns = options.sort.map(({ field, order }) =>
-        order === 'asc' ? (this.table as any)[field].asc() : (this.table as any)[field].desc()
+        order === 'asc' ? (this.tableSchema as any)[field].asc() : (this.tableSchema as any)[field].desc()
       )
       query = query.orderBy(...orderFns) as any
     }
@@ -53,7 +54,7 @@ export abstract class DrizzleRepository<T> implements IRepository<T> {
     const data = await query
     const [{ count: total }] = await this.db
       .select({ count: sql<number>`count(*)` })
-      .from(this.table)
+      .from(this.tableSchema)
 
     return { data: data as T[], total }
   }
@@ -61,15 +62,15 @@ export abstract class DrizzleRepository<T> implements IRepository<T> {
   async findOne(id: string): Promise<T | null> {
     const [result] = await this.db
       .select()
-      .from(this.table)
-      .where(eq((this.table as any).id, id))
+      .from(this.tableSchema)
+      .where(eq((this.tableSchema as any).id, id))
       .limit(1)
     return (result as T) ?? null
   }
 
   async create(data: Partial<T>): Promise<T> {
     const [result] = await this.db
-      .insert(this.table)
+      .insert(this.tableSchema)
       .values(data)
       .returning()
     return result as T
@@ -77,9 +78,9 @@ export abstract class DrizzleRepository<T> implements IRepository<T> {
 
   async update(id: string, data: Partial<T>): Promise<T | null> {
     const [result] = await this.db
-      .update(this.table)
+      .update(this.tableSchema)
       .set(data)
-      .where(eq((this.table as any).id, id))
+      .where(eq((this.tableSchema as any).id, id))
       .returning()
     return (result as T) ?? null
   }
@@ -87,7 +88,7 @@ export abstract class DrizzleRepository<T> implements IRepository<T> {
   async delete(id: string): Promise<T | null> {
     const existing = await this.findOne(id)
     if (!existing) return null
-    await this.db.delete(this.table).where(eq((this.table as any).id, id))
+    await this.db.delete(this.tableSchema).where(eq((this.tableSchema as any).id, id))
     return existing
   }
 }
@@ -96,7 +97,7 @@ export class TenantRepository extends DrizzleRepository<{
   id: string; name: string; slug: string; status: string;
   created_at: Date; updated_at: Date;
 }> {
-  constructor(db: Database) {
+  constructor(db: typeof db) {
     super(db, tenants)
   }
 
@@ -121,7 +122,7 @@ export class MembershipRepository extends DrizzleRepository<{
   id: string; tenantId: string; userId: string; roleId: string;
   created_at: Date;
 }> {
-  constructor(db: Database) {
+  constructor(db: typeof db) {
     super(db, tenantMemberships)
   }
 

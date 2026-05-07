@@ -4,11 +4,11 @@ import { z } from 'zod'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { tenants } from './schema'
 import { TenantRepository } from './repository'
-import type { drizzle } from 'drizzle-orm/bun-sqlite'
+import { db } from './db'
 
 type AppEnv = {
   Variables: {
-    db: ReturnType<typeof drizzle>
+    db: typeof db
   }
 }
 
@@ -61,8 +61,8 @@ const contracts = [
       response: { 200: PaginatedResponseSchema(TenantRowSchema) },
     },
     handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
-      const db = ctx.get('db')
-      const repo = new TenantRepository(db)
+      const dbConn = ctx.get('db')
+      const repo = new TenantRepository(dbConn)
       const { page, pageSize, ...restQuery } = data.query ?? {}
       const result = await repo.find({
         ...restQuery,
@@ -79,8 +79,8 @@ const contracts = [
       response: { 201: TenantRowSchema },
     },
     handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
-      const db = ctx.get('db')
-      const repo = new TenantRepository(db)
+      const dbConn = ctx.get('db')
+      const repo = new TenantRepository(dbConn)
       const tenant = await repo.create({ ...data.body, id: crypto.randomUUID() })
       return { status: 201, body: tenant }
     },
@@ -93,8 +93,8 @@ const contracts = [
       response: { 200: TenantRowSchema, 404: ErrorSchema },
     },
     handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
-      const db = ctx.get('db')
-      const repo = new TenantRepository(db)
+      const dbConn = ctx.get('db')
+      const repo = new TenantRepository(dbConn)
       const tenant = await repo.findOne(data.params.id)
       if (!tenant) return { status: 404, body: { error: 'Not found' } }
       return { status: 200, body: tenant }
@@ -111,8 +111,8 @@ const contracts = [
       response: { 200: TenantRowSchema, 404: ErrorSchema },
     },
     handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
-      const db = ctx.get('db')
-      const repo = new TenantRepository(db)
+      const dbConn = ctx.get('db')
+      const repo = new TenantRepository(dbConn)
       const tenant = await repo.update(data.params.id, data.body)
       if (!tenant) return { status: 404, body: { error: 'Not found' } }
       return { status: 200, body: tenant }
@@ -126,8 +126,8 @@ const contracts = [
       response: { 200: TenantRowSchema, 404: ErrorSchema },
     },
     handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
-      const db = ctx.get('db')
-      const repo = new TenantRepository(db)
+      const dbConn = ctx.get('db')
+      const repo = new TenantRepository(dbConn)
       const tenant = await repo.delete(data.params.id)
       if (!tenant) return { status: 404, body: { error: 'Not found' } }
       return { status: 200, body: tenant }
