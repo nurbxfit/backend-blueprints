@@ -10,30 +10,24 @@ Production-grade architectural patterns for building type-safe, framework-agnost
 
 ## Installation
 
-### For OpenCode Users (Recommended)
+### OpenCode & Claude Code (Recommended)
 
-Install all 3 skills into your project with one command:
+Install all 3 skills into your project:
 
 ```bash
+# GitHub (public mirror)
+npx skills add nurbxfit/backend-blueprints
+
+# Gitea (self-hosted)
 npx skills add https://gitea.nurbxfit.com/personal/backend-blueprints.git
 ```
 
-This copies the skill definitions into `.opencode/skills/` in your project. The agent will auto-discover them on next session.
+This copies the skill definitions into your agent's skills directory (`.opencode/skills/` or `.claude/skills/`). The agent will auto-discover them on next session.
 
-### For Claude Code Users
-
-Copy the skills directory into your project's Claude-compatible path:
+To install only specific skills:
 
 ```bash
-git clone https://gitea.nurbxfit.com/personal/backend-blueprints.git
-cp -r backend-blueprints/skills/* .claude/skills/
-```
-
-Or symlink for easy updates:
-
-```bash
-git clone https://gitea.nurbxfit.com/personal/backend-blueprints.git
-ln -s $(pwd)/backend-blueprints/skills/* .claude/skills/
+npx skills add nurbxfit/backend-blueprints --skill repository-pattern --skill schema-factory-pattern
 ```
 
 ### Reference Source + CLI Tool
