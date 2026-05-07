@@ -1,18 +1,9 @@
 import { Hono } from 'hono'
-import type { Context } from 'hono'
 import { z } from 'zod'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { tenants } from './schema'
 import { TenantRepository } from './repository'
-import { db } from './db'
-
-type AppEnv = {
-  Variables: {
-    db: typeof db
-  }
-}
-
-type AppCtx = Context<AppEnv>
+import type { AppCtx, RouteContractSpec, TSchemaDefinition } from './types'
 
 const FindOptionsSchema = z.object({
   filters: z.preprocess(
@@ -52,15 +43,36 @@ const PaginatedResponseSchema = <T extends z.ZodType>(rowSchema: T) =>
 
 const ErrorSchema = z.object({ error: z.string() })
 
+const ListTenantsSchema: TSchemaDefinition = {
+  query: FindOptionsSchema,
+}
+
+const CreateTenantSchema: TSchemaDefinition = {
+  body: TenantInsertSchema,
+}
+
+const GetTenantSchema: TSchemaDefinition = {
+  params: z.object({ id: z.string() }),
+}
+
+const UpdateTenantSchema: TSchemaDefinition = {
+  params: z.object({ id: z.string() }),
+  body: TenantUpdateSchema,
+}
+
+const DeleteTenantSchema: TSchemaDefinition = {
+  params: z.object({ id: z.string() }),
+}
+
 const contracts = [
   {
     method: 'get' as const,
     path: '/',
     validations: {
-      request: { query: FindOptionsSchema },
+      request: ListTenantsSchema,
       response: { 200: PaginatedResponseSchema(TenantRowSchema) },
     },
-    handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
+    handler: async ({ ctx, data }) => {
       const dbConn = ctx.get('db')
       const repo = new TenantRepository(dbConn)
       const { page, pageSize, ...restQuery } = data.query ?? {}
@@ -70,73 +82,70 @@ const contracts = [
       })
       return { status: 200, body: result }
     },
-  },
+  } satisfies RouteContractSpec<typeof ListTenantsSchema, AppCtx>,
   {
     method: 'post' as const,
     path: '/',
     validations: {
-      request: { body: TenantInsertSchema },
+      request: CreateTenantSchema,
       response: { 201: TenantRowSchema },
     },
-    handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
+    handler: async ({ ctx, data }) => {
       const dbConn = ctx.get('db')
       const repo = new TenantRepository(dbConn)
       const tenant = await repo.create({ ...data.body, id: crypto.randomUUID() })
       return { status: 201, body: tenant }
     },
-  },
+  } satisfies RouteContractSpec<typeof CreateTenantSchema, AppCtx>,
   {
     method: 'get' as const,
     path: '/:id',
     validations: {
-      request: { params: z.object({ id: z.string() }) },
+      request: GetTenantSchema,
       response: { 200: TenantRowSchema, 404: ErrorSchema },
     },
-    handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
+    handler: async ({ ctx, data }) => {
       const dbConn = ctx.get('db')
       const repo = new TenantRepository(dbConn)
       const tenant = await repo.findOne(data.params.id)
       if (!tenant) return { status: 404, body: { error: 'Not found' } }
       return { status: 200, body: tenant }
     },
-  },
+  } satisfies RouteContractSpec<typeof GetTenantSchema, AppCtx>,
   {
     method: 'put' as const,
     path: '/:id',
     validations: {
-      request: {
-        params: z.object({ id: z.string() }),
-        body: TenantUpdateSchema,
-      },
+      request: UpdateTenantSchema,
       response: { 200: TenantRowSchema, 404: ErrorSchema },
     },
-    handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
+    handler: async ({ ctx, data }) => {
       const dbConn = ctx.get('db')
       const repo = new TenantRepository(dbConn)
       const tenant = await repo.update(data.params.id, data.body)
       if (!tenant) return { status: 404, body: { error: 'Not found' } }
       return { status: 200, body: tenant }
     },
-  },
+  } satisfies RouteContractSpec<typeof UpdateTenantSchema, AppCtx>,
   {
     method: 'delete' as const,
     path: '/:id',
     validations: {
-      request: { params: z.object({ id: z.string() }) },
+      request: DeleteTenantSchema,
       response: { 200: TenantRowSchema, 404: ErrorSchema },
     },
-    handler: async ({ ctx, data }: { ctx: AppCtx; data: any }) => {
+    handler: async ({ ctx, data }) => {
       const dbConn = ctx.get('db')
       const repo = new TenantRepository(dbConn)
       const tenant = await repo.delete(data.params.id)
       if (!tenant) return { status: 404, body: { error: 'Not found' } }
       return { status: 200, body: tenant }
     },
-  },
+  } satisfies RouteContractSpec<typeof DeleteTenantSchema, AppCtx>,
 ]
 
-export function createTenantRoutes(app: Hono<AppEnv>) {
-  const router = new Hono<AppEnv>()
+export function createTenantRoutes(app: Hono) {
+  const router = new Hono()
 
   for (const spec of contracts) {
     router[spec.method](spec.path, async (c) => {

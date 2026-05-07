@@ -2,17 +2,21 @@ import { Hono } from 'hono'
 import { db } from './db'
 import { createTenantRoutes } from './routes'
 
-const app = new Hono<{
-  Variables: {
-    db: typeof db
-  }
-}>()
+export function createApp(dbInstance: typeof db) {
+  const app = new Hono<{
+    Variables: {
+      db: typeof db
+    }
+  }>()
 
-app.use('*', async (c, next) => {
-  c.set('db', db)
-  await next()
-})
+  app.use('*', async (c, next) => {
+    c.set('db', dbInstance)
+    await next()
+  })
 
-createTenantRoutes(app)
+  createTenantRoutes(app)
 
-export default app
+  return app
+}
+
+export default createApp(db)

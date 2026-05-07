@@ -1,11 +1,11 @@
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { Database } from 'bun:sqlite'
-import app from './app'
+import { createApp } from './app'
 
-const sqlite = new Database('./data.db')
+const sqlite = new Database(':memory:')
 const db = drizzle(sqlite)
 
-db.run(`CREATE TABLE IF NOT EXISTS tenants (
+db.run(`CREATE TABLE tenants (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
@@ -14,7 +14,7 @@ db.run(`CREATE TABLE IF NOT EXISTS tenants (
   updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 )`)
 
-db.run(`CREATE TABLE IF NOT EXISTS tenant_memberships (
+db.run(`CREATE TABLE tenant_memberships (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   user_id TEXT NOT NULL,
@@ -22,11 +22,13 @@ db.run(`CREATE TABLE IF NOT EXISTS tenant_memberships (
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 )`)
 
-db.run(`CREATE TABLE IF NOT EXISTS role_permissions (
+db.run(`CREATE TABLE role_permissions (
   id TEXT PRIMARY KEY,
   role_id TEXT NOT NULL,
   permission_key TEXT NOT NULL
 )`)
+
+const app = createApp(db)
 
 const api = (path: string, opts?: RequestInit) =>
   app.request(path, { headers: { 'Content-Type': 'application/json' }, ...opts })
