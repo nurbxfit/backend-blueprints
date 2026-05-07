@@ -450,8 +450,8 @@ export type RouteContractSpec<TSchema extends TSchemaDefinition, TContext> = {
   path: string
   summary?: string
   validations?: {
-    request?: TSchemaDefinition
-    response?: Record<number, z.ZodType>  // per-status response validation
+    request?: TSchema                      // ← uses the generic, NOT TSchemaDefinition
+    response?: Record<number, z.ZodType>   // per-status response validation
   }
   hooks?: {
     before?: (data: TInferredRequestShape<TSchema>) => typeof data | Promise<typeof data>
@@ -460,13 +460,26 @@ export type RouteContractSpec<TSchema extends TSchemaDefinition, TContext> = {
   handler: RouteHandler<TContext, TSchema>
 }
 
+/**
+ * Input type for the defineRouteContract factory.
+ * Allows the factory to infer TSchema from the literal object
+ * without requiring explicit generic binding at call sites.
+ */
+export type RouteContractSpecInput<TSchema extends TSchemaDefinition, TContext> =
+  Omit<RouteContractSpec<TSchema, TContext>, 'validations'> & {
+    validations?: {
+      request?: TSchema
+      response?: Record<number, z.ZodType>
+    }
+  }
+
 // Factory function for type narrowing
 export const defineRouteContract = <
   TConfig extends { Context?: unknown } = { Context: unknown },
   TSchema extends TSchemaDefinition = TSchemaDefinition,
 >(
   spec: RouteContractSpecInput<TSchema, TConfig['Context']>
-) => spec as RouteContractSpec<TSchema, TConfig['Context']>
+): RouteContractSpec<TSchema, TConfig['Context']> => spec
 ```
 
 ### Framework-Specific Adapter
@@ -567,14 +580,25 @@ export const registerHonoRoute = (
 ### Real-World Usage
 
 ```ts
+// Define Zod schemas — DO NOT annotate with : TSchemaDefinition (widens type, breaks inference)
+const FindOptionsSchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(20),
+})
+
+const ListTenantsSchema = { query: FindOptionsSchema }
+//  ↑ no type annotation — preserves literal type for TInferredRequestShape inference
+
 export const ListTenantsContract = defineHonoRouteContract({
   method: 'get',
   path: '/',
   validations: {
-    request: { query: FindOptionsSchema },
+    request: ListTenantsSchema,
     response: { 200: createPaginatedResponseSchema(TenantTable) },
   },
   handler: async ({ ctx, data }) => {
+    // data.query is correctly inferred as { page: number; pageSize: number }
+    // data.params is undefined (not defined in ListTenantsSchema)
     const db = ctx.get('db')
     const tenantRepo = new TenantRepository(db)
     const result = await tenantRepo.find(data.query)
@@ -582,14 +606,50 @@ export const ListTenantsContract = defineHonoRouteContract({
   },
 })
 
-const tenantRoutes = new Hono().basePath('/tenants')
+const GetTenantSchema = { params: z.object({ id: z.string() }) }
+//  ↑ no annotation
+
+export const GetTenantContract = defineHonoRouteContract({
+  method: 'get',
+  path: '/:id',
+  validations: {
+    request: GetTenantSchema,
+    response: { 200: TenantRowSchema, 404: ErrorSchema },
+  },
+  handler: async ({ ctx, data }) => {
+    const db = ctx.get('db')
+    const tenantRepo = new TenantRepository(db)
+    const tenant = await tenantRepo.findOne(data.params?.id)  // ?. guard for safety
+    if (!tenant) return { status: 404, body: { error: 'Not found' } }
+    return { status: 200, body: tenant }
+  },
+})
+
+// Register all contracts
+const tenantRoutes = new Hono()
 registerHonoRoutes(tenantRoutes, [
   ListTenantsContract,
+  GetTenantContract,
   CreateTenantContract,
   UpdateTenantContract,
   DeleteTenantContract,
 ])
+app.route('/tenants', tenantRoutes)
 ```
+
+### Type Inference Gotchas
+
+```ts
+// ❌ BAD — annotation widens type, TInferredRequestShape sees z.ZodType | undefined
+const MySchema: TSchemaDefinition = { query: FindOptionsSchema }
+// typeof MySchema.query = z.ZodType (not the concrete schema)
+
+// ✅ GOOD — no annotation, literal type preserved
+const MySchema = { query: FindOptionsSchema }
+// typeof MySchema.query = ZodObject<{ page: ZodDefault<...>, ... }>
+```
+
+The `: TSchemaDefinition` annotation causes TypeScript to forget the concrete schema shape. Without it, `TInferredRequestShape<typeof MySchema>` correctly resolves `data.query` to the inferred Zod type instead of falling back to `undefined`.
 
 ### Handler Pattern Comparison
 
@@ -687,17 +747,18 @@ export const AssignRoleContract = defineHonoRouteContract({
 
 ```
 Route Contract Flow (Recommended):
-1. Define route spec   → defineHonoRouteContract({ method, path, validations, handler })
-2. Register routes     → registerHonoRoutes(app, [contract1, contract2])
-3. Adapter handles     → validate → before hook → handler → after hook → validate response → respond
+1. Define schemas      → const MySchema = { query: FindOptionsSchema }  (no : TSchemaDefinition!)
+2. Define contracts    → defineHonoRouteContract({ method, path, validations, handler })
+3. Register routes     → registerHonoRoutes(app, [contract1, contract2])
+4. Adapter handles     → validate → before hook → handler → after hook → validate response → respond
 
 Schema Factory Flow:
-1. Define schemas     → defineSchema({ ... })
-2. Create registry    → { 'api::User.user': userSchema }
-3. Create factory     → createFactory({ repository, schemas })
-4. Generate resources → createResourceRegistry(factories, [{ schemaName: '...' }])
-5. Create router      → frameworkAdapter.createRouter(routes, controllers)
-6. Mount              → app.route('/api', router)
+1. Define schemas      → defineSchema({ ... })
+2. Create registry     → { 'api::User.user': userSchema }
+3. Create factory      → createFactory({ repository, schemas })
+4. Generate resources  → createResourceRegistry(factories, [{ schemaName: '...' }])
+5. Create router       → frameworkAdapter.createRouter(routes, controllers)
+6. Mount               → app.route('/api', router)
 ```
 
 ## Common Pitfalls
@@ -768,11 +829,30 @@ const { routes, controllers } = createResourceRegistry(factories, [
 
 ## File Structure for a Schema-Driven API System
 
+### Recommended (Domain-Driven)
+
+```
+src/
+├── core/
+│   ├── types.ts            # RouteContractSpec, defineRouteContract, registerHonoRoute
+│   └── repository.ts       # DrizzleRepository abstract base class
+├── db/
+│   ├── index.ts            # Database connection
+│   └── schema.ts           # Drizzle table definitions
+├── [entity]/
+│   ├── [entity].schema.ts  # Zod schemas (drizzle-zod generated + request schemas)
+│   ├── [entity].repository.ts  # Entity-specific repository extending DrizzleRepository
+│   └── [entity].routes.ts  # Route contracts + route registration
+└── app.ts                  # Hono app factory with DI middleware
+```
+
+### Core-Only (Library)
+
 ```
 core/
-├─ src/
+├── src/
 │   ├─ index.ts           # Re-exports
-│   ├─ types.ts           # Core interfaces
+│   ├─ types.ts           # Core interfaces (RouteContractSpec, TSchemaDefinition)
 │   ├─ schema.ts          # defineSchema() helper
 │   ├─ factory.ts         # createFactory()
 │   ├─ controller.ts      # createCoreController()

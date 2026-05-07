@@ -539,6 +539,24 @@ function isForeignKeyError(error: any): boolean {
 
 ## File Structure for a New Adapter
 
+### Recommended (Domain-Driven)
+
+```
+src/
+├── core/
+│   └── types.ts            # AppEnv, AppCtx, RouteContractSpec, defineHonoRouteContract
+├── db/
+│   ├── index.ts            # Database connection
+│   └── schema.ts           # Drizzle table definitions
+├── [entity]/
+│   ├── [entity].schema.ts  # Zod schemas
+│   ├── [entity].repository.ts
+│   └── [entity].routes.ts  # Route contracts + registerHonoRoutes
+└── app.ts                  # Hono app factory with DI middleware
+```
+
+### Core-Only (Library)
+
 ```
 packages/
   └─ [name]-[framework]/

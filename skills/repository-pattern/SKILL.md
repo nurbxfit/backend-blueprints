@@ -501,6 +501,21 @@ hooks?: {
 
 ## File Structure for a New ORM Adapter
 
+### Recommended (Domain-Driven)
+
+```
+src/
+├── core/
+│   └── repository.ts     # DrizzleRepository abstract base + IRepository interface
+├── db/
+│   ├── index.ts          # Database connection
+│   └── schema.ts         # Drizzle table definitions
+└── [entity]/
+    └── [entity].repository.ts  # Entity repository extending DrizzleRepository
+```
+
+### Core-Only (Library)
+
 ```
 packages/
   └─ [name]-[orm]/
